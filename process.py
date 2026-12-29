@@ -115,11 +115,27 @@ def updateindicators():
     return c
 
 
+_tgbot = None
+
+
+def get_tgbot():
+    """ Return a single shared TeleBot instance.
+
+    threaded=False: we only call send_message() synchronously, and the default
+    threaded=True starts a worker ThreadPool per instance which is never
+    stopped (creating a bot per loop leaked threads until TasksMax was hit).
+    """
+    global _tgbot
+    if _tgbot is None:
+        _tgbot = telebot.TeleBot(settings.TGBOT_TOKEN, threaded=False)
+    return _tgbot
+
+
 def send_tg_alerts():
     if settings.TGBOT_TOKEN is None:
         return
 
-    bot = telebot.TeleBot(settings.TGBOT_TOKEN)
+    bot = get_tgbot()
 
     for ar in AlertRecord.objects.filter(proto='telegram', release_time__lte=timezone.now()):
         textid = ar.indicator.project.get_textid()
