@@ -558,19 +558,28 @@ def main():
     if args.unlock:
         unlockold()
 
+    # pause before reconnecting after an AMQP error, so a broken broker or
+    # bad credentials do not turn into a tight reconnect loop
+    retry_delay = max(args.sleep, 10)
+
     while not stop:
         try:
-            print("")
             mainloop(args)
         except (pika.exceptions.AMQPError) as e:
             if type(e) == pika.exceptions.AMQPConnectionError:
-                print("Connection error: {}".format(str(e)))
+                log.error("Connection error: {}".format(str(e)))
             elif(type(e)) == pika.exceptions.ProbableAuthenticationError:
-                print("Auth error: {}".format(e))
+                log.error("Auth error: {}".format(e))
             else:
-                print("Caught exception {}: {}".format(type(e), e))
+                log.error("Caught exception {}: {}".format(type(e), e))
+            log.info("Reconnect in {}s".format(retry_delay))
+            time.sleep(retry_delay)
         except OperationalError:
             reconnect()
+        except Exception as e:
+            # unexpected: log it with traceback and exit, systemd restarts us
+            log.error("Unexpected exception {}: {}\n{}".format(type(e).__name__, e, traceback.format_exc()))
+            raise
 
 main()
 
